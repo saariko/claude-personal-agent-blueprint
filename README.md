@@ -109,3 +109,7 @@ Start with Phase 0 now.
 - **Safety:** only your Telegram account can talk to the agent (allowlist). Anything it reads, such as emails, web pages, issues or text messages, is treated as data, never as instructions. Sending, deleting and spending always wait for your "yes". It never types passwords or one-time codes.
 - **What it can't do (yet):** make phone calls, or read and send WhatsApp messages.
 - **Freshness:** written in December 2026. Channels and cloud scheduled tasks are research-preview features, so commands and limits may change. The prompt tells Claude to check the current docs at code.claude.com before relying on them.
+
+## License
+
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): free to use, share and adapt, including commercially, as long as you credit Saar Machtinger and link back to this repo. See [LICENSE](LICENSE).
