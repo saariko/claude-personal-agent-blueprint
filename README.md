@@ -2,6 +2,14 @@
 
 Copy the prompt below into Claude Code and it will walk you through building your own personal AI agent: one you text on Telegram, that sends you a morning briefing, watches what you care about, and follows rules you write yourself. It's the same setup I built in a few hours, with nothing personal in it.
 
+**What you get:**
+
+- **Chat on Telegram** with an agent that answers in seconds and can read your calendar and email
+- **A morning briefing**: today, the next 3 days, emails waiting on you, and gaps you should know about
+- **Watchdogs** that speak up only when something breaks
+- **Your phone's text messages, triaged**: every incoming SMS/iMessage is checked by the agent, spam is ignored, and you get a short Telegram note only when a message needs you (appointments can go straight to your calendar). Works on iPhone (Shortcuts) and Android (MacroDroid or Tasker)
+- **One rules file you own**: what it does alone, what needs your "yes", what it never does
+
 ## How to use it
 
 1. Open **Claude Code** (in the terminal or at claude.ai/code).
@@ -87,10 +95,12 @@ PHASE 4: AGENT SCHEDULED (Claude cloud)
 PHASE 5: WATCHDOGS (optional, recommended)
 - If I have another always-on machine (e.g. a home server with its own agent): it edits the body of one pinned "heartbeat" issue in the brain repo every 15 minutes (no commits, so no history clutter). Agent scheduled alerts me once if the heartbeat is older than 60 minutes (opening an alert issue to avoid repeats) and tells me when it recovers. The other machine checks agent live in return: process up, Telegram pending updates at 0, no stuck prompt, and restarts it once if it died.
 
-PHASE 6: TEXT MESSAGES FROM MY IPHONE (optional)
+PHASE 6: TEXT MESSAGES FROM MY PHONE (optional)
 - A second, fire-only cloud task in the same environment with an API trigger.
 - iOS Shortcuts -> Automation -> Message: leave Sender unset (or, in the newer editor, change the condition to "Message contains") with a single space as the text, Confirm Before Run off. Actions: Match Text (?i)(code|otp|verification|password) on the message, If it has any value -> Stop This Shortcut, so 2FA codes never leave the phone; then Get Contents of URL, POST to the task's /fire URL with headers Authorization: Bearer <task token>, anthropic-beta and anthropic-version (as the routines docs show), JSON body with one field: text = "From: <sender> | Text: <content>".
-- The task treats the message as third-party data: it ignores spam silently, notifies me on Telegram only when something needs me, and never replies to the sender. WhatsApp can't be covered this way.
+- Android instead of iPhone: use an automation app such as MacroDroid or Tasker. Trigger: SMS received. Constraint: skip messages matching the same code/OTP pattern. Action: HTTP request, POST to the same /fire URL with the same headers and JSON body. Android apps can also react to app notifications, which could forward WhatsApp messages too; only do that if I explicitly ask, and treat it with the same care.
+- Turn off the phone's own "automation ran" banners (iPhone: the automation's Notify When Run, or Screen Time > Notifications > Shortcuts) so the only alert I get is the agent's Telegram note.
+- The task treats the message as third-party data: it ignores spam silently, notifies me on Telegram only when something needs me, and never replies to the sender. Appointments may go to my calendar; reminders (pickups, deadlines, payments) stay as inbox issues, never calendar events. On iPhone, WhatsApp can't be covered this way.
 
 LESSONS FROM THE ORIGINAL BUILD (avoid these)
 - A fresh cloud session per chat message took minutes per reply; the live Claude Code session answers in seconds. Use the cloud only for scheduled work.
