@@ -1,0 +1,81 @@
+--- a/server.ts
++++ b/server.ts
+@@ -476,6 +476,18 @@
+             enum: ['text', 'markdownv2'],
+             description: "Rendering mode. 'markdownv2' enables Telegram formatting (bold, italic, code, links). Caller must escape special chars per MarkdownV2 rules. Default: 'text' (plain, no escaping needed).",
+           },
++          buttons: {
++            type: 'array',
++            description: 'kk patch: inline buttons under the message, as rows of {text, data}. data must start with "kk|" (max 64 bytes). A tap arrives as an inbound message "[button] <data>" from the user; the buttons are then removed and the chosen label is appended to the message.',
++            items: {
++              type: 'array',
++              items: {
++                type: 'object',
++                properties: { text: { type: 'string' }, data: { type: 'string' } },
++                required: ['text', 'data'],
++              },
++            },
++          },
+         },
+         required: ['chat_id', 'text'],
+       },
+@@ -536,6 +548,21 @@
+         const files = (args.files as string[] | undefined) ?? []
+         const format = (args.format as string | undefined) ?? 'text'
+         const parseMode = format === 'markdownv2' ? 'MarkdownV2' as const : undefined
++        // kk patch: optional inline buttons (callback data must start with "kk|")
++        const buttonRows = (args.buttons as { text: string; data: string }[][] | undefined) ?? []
++        let kkKeyboard: InlineKeyboard | undefined
++        if (buttonRows.length > 0) {
++          kkKeyboard = new InlineKeyboard()
++          for (const row of buttonRows) {
++            for (const b of row) {
++              if (!b.data.startsWith('kk|') || Buffer.byteLength(b.data) > 64) {
++                throw new Error(`button data must start with "kk|" and be at most 64 bytes: ${b.data}`)
++              }
++              kkKeyboard.text(b.text, b.data)
++            }
++            kkKeyboard.row()
++          }
++        }
+ 
+         assertAllowedChat(chat_id)
+ 
+@@ -563,6 +590,7 @@
+             const sent = await bot.api.sendMessage(chat_id, chunks[i], {
+               ...(shouldReplyTo ? { reply_parameters: { message_id: reply_to } } : {}),
+               ...(parseMode ? { parse_mode: parseMode } : {}),
++              ...(kkKeyboard && i === chunks.length - 1 ? { reply_markup: kkKeyboard } : {}),
+             })
+             sentIds.push(sent.message_id)
+           }
+@@ -737,6 +765,29 @@
+ // Security mirrors the text-reply path: allowFrom must contain the sender.
+ bot.on('callback_query:data', async ctx => {
+   const data = ctx.callbackQuery.data
++  // kk patch: "kk|..." buttons (sent by kk scheduled or by the reply tool) are
++  // relayed to Claude as an inbound message from the tapping user. Same gate
++  // as typed messages: only allowlisted senders get through.
++  if (data.startsWith('kk|')) {
++    const kkAccess = loadAccess()
++    if (!kkAccess.allowFrom.includes(String(ctx.from.id))) {
++      await ctx.answerCallbackQuery({ text: 'Not authorized.' }).catch(() => {})
++      return
++    }
++    const kkMsg = ctx.callbackQuery.message
++    let kkLabel = data
++    const kkRows = (kkMsg && 'reply_markup' in kkMsg && kkMsg.reply_markup?.inline_keyboard) || []
++    for (const row of kkRows) for (const b of row) {
++      if ('callback_data' in b && b.callback_data === data) kkLabel = b.text
++    }
++    await ctx.answerCallbackQuery({ text: kkLabel }).catch(() => {})
++    if (kkMsg && 'text' in kkMsg && kkMsg.text) {
++      // Removes the buttons so a card can't be answered twice.
++      await ctx.editMessageText(`${kkMsg.text}\n\n→ ${kkLabel}`).catch(() => {})
++    }
++    await handleInbound(ctx, `[button] ${data} (${kkLabel})`, undefined)
++    return
++  }
+   const m = /^perm:(allow|deny|more):([a-km-z]{5})$/.exec(data)
+   if (!m) {
+     await ctx.answerCallbackQuery().catch(() => {})
